@@ -23,6 +23,7 @@ local function refresh(view)
 end
 
 local function flush()
+    if not next(pending) then return end
     local work = pending
     pending = {}
     local newCharacter = not AL.me and AL.Login()
@@ -190,6 +191,7 @@ end
 function handlers.PLAYER_ENTERING_WORLD(initialLogin, reloading)
     if not AL.db then return end
     if not AL.me then AL.Login() end
+    AL.CaptureProgress()
     all()
     requestLockouts()
     if not initialLogin and not reloading then return end
@@ -204,11 +206,12 @@ function handlers.PLAYER_ENTERING_WORLD(initialLogin, reloading)
 end
 
 function handlers.PLAYER_LOGOUT()
+    -- Forever can already be returning stale player data and empty XP here.
+    pending = {}
     if AL.me then
-        if next(pending) then flush() end
-        AL.CaptureOverview()
+        AL.me.lastSeen = AL.Now()
         if AL.me.played and AL.playedAt then
-            AL.me.played = AL.me.played + math.max(0, AL.Now() - AL.playedAt)
+            AL.me.played = AL.me.played + math.max(0, AL.me.lastSeen - AL.playedAt)
         end
     end
 end
@@ -326,7 +329,20 @@ function handlers.PLAYER_REGEN_ENABLED()
 end
 
 function handlers.PLAYER_MONEY() schedule("overview", "money") end
-function handlers.PLAYER_LEVEL_UP() schedule("overview", "talents", "gear") end
+function handlers.PLAYER_LEVEL_UP(newLevel)
+    AL.RecordLevel(tonumber(AL.Public(newLevel)))
+    schedule("overview", "talents", "gear")
+end
+
+function handlers.PLAYER_XP_UPDATE()
+    AL.CaptureProgress()
+    schedule("overview")
+end
+
+function handlers.UNIT_LEVEL(unit)
+    if AL.Public(unit) == "player" then handlers.PLAYER_XP_UPDATE() end
+end
+
 function handlers.UNIT_STATS(unit) if unit == "player" then schedule("gear") end end
 function handlers.PLAYER_EQUIPMENT_CHANGED() schedule("gear", "model") end
 function handlers.UPDATE_INVENTORY_DURABILITY() schedule("gear") end
@@ -335,7 +351,7 @@ function handlers.UNIT_MODEL_CHANGED(unit) if unit == "player" then schedule("mo
 handlers.UNIT_RESISTANCES = handlers.UNIT_STATS
 handlers.UNIT_MAXHEALTH = handlers.UNIT_STATS
 
-for _, event in ipairs({ "PLAYER_XP_UPDATE", "UPDATE_EXHAUSTION", "ZONE_CHANGED", "ZONE_CHANGED_NEW_AREA",
+for _, event in ipairs({ "UPDATE_EXHAUSTION", "ZONE_CHANGED", "ZONE_CHANGED_NEW_AREA",
     "ZONE_CHANGED_INDOORS", "PLAYER_UPDATE_RESTING", "HEARTHSTONE_BOUND", "BAG_UPDATE_COOLDOWN" }) do
     handlers[event] = function() schedule("overview") end
 end

@@ -911,3 +911,58 @@ end
 
 print("PASS: compact mail, in-transit delivery and sale alerts, payout ETA, and expiry across reload.")
 print("PASS: search, bags, recipe scrollbar dragging and wheel, Gear, Talents, character identity and tooltips.")
+
+do
+    -- Forever can return the login level and zero XP while logging out.
+    AltRegistryDB, UnitGUID = nil, nil
+    name, realm = "Flipside Moonshade", "Level Test"
+    local level, xp, maximum, rested = 16, 75, 100, 12
+    function UnitLevel() return level end
+    function UnitXP() return xp end
+    function UnitXPMax() return maximum end
+    function GetXPExhaustion() return rested end
+    local session = boot()
+    local char = session.me
+    assert(not session.UI.root and char.level == 16)
+    for nextLevel = 17, 19 do
+        fire("PLAYER_LEVEL_UP", tostring(nextLevel))
+        assert(char.level == nextLevel, "Save the level before UnitLevel catches up")
+        runTimers()
+        assert(char.level == nextLevel and not char.xpMax, "Ignore previous-level XP")
+        level, xp, maximum, rested = nextLevel, 42, 200, 18
+        fire("UNIT_LEVEL", "player")
+        fire("PLAYER_XP_UPDATE", "player")
+        runTimers()
+    end
+    assert(not session.UI.root and char.xp == 42 and char.rested == 18)
+    xp, maximum, rested = 0, 0, nil
+    fire("PLAYER_XP_UPDATE", "player")
+    runTimers()
+    assert(char.xp == 42 and char.xpMax == 200 and char.rested == 18)
+    level, clock = 16, clock + 60
+    fire("BAG_UPDATE_DELAYED")
+    fire("PLAYER_LOGOUT")
+    timers = {} -- A new UI session discards outstanding callbacks.
+    AltRegistryDB = assert(loadstring("return " .. dump(AltRegistryDB)))()
+    name, level, xp, maximum = "Other", 20, 13, 150
+    session = boot()
+    local saved = session.db.realms[realm]["Flipside Moonshade"]
+    assert(saved.lastSeen == clock and saved.level == 19 and saved.xp == 42)
+    assert(saved.xpMax == 200 and saved.rested == 18 and session.me.level == 20)
+    SlashCmdList.ALTREGISTRY("")
+    local row = assert(findText(session.UI.body, saved.name)).parent
+    assert(findText(row, 19) and findText(row, "9%"))
+
+    -- A missed level-up event can be recovered by a player unit update.
+    level = 21
+    fire("UNIT_LEVEL", "target")
+    assert(session.me.level == 20)
+    fire("UNIT_LEVEL", "player")
+    assert(session.me.level == 21)
+    -- The last level-up may happen before the next scheduled scan.
+    fire("PLAYER_LEVEL_UP", 22)
+    fire("PLAYER_LOGOUT")
+    runTimers()
+    assert(session.me.level == 22 and not session.me.xpMax)
+end
+print("PASS: background leveling, stale logout data, XP and offline roster after switching characters.")

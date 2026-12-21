@@ -146,6 +146,24 @@ function AL.CaptureGear()
     AL.me.durability = AL.Percent(current, maximum)
 end
 
+-- PLAYER_LEVEL_UP can arrive before UnitLevel and the XP bar catch up.
+function AL.RecordLevel(level)
+    local char = AL.me
+    if not char or type(level) ~= "number" or level <= 0 or level < (char.level or 0) then return false end
+    if level ~= char.level then
+        char.level = level
+        char.xp, char.xpMax, char.rested = nil, nil, nil
+    end
+    return true
+end
+
+function AL.CaptureProgress()
+    if not AL.RecordLevel(call(UnitLevel, "player")) then return end
+    local xp, maximum = call(UnitXP, "player"), call(UnitXPMax, "player")
+    if not xp or not maximum or maximum <= 0 or xp < 0 or xp > maximum then return end
+    AL.me.xp, AL.me.xpMax, AL.me.rested = xp, maximum, call(GetXPExhaustion) or 0
+end
+
 function AL.CaptureOverview(moneyEvent)
     local char = AL.me
     if not char then return end
@@ -154,16 +172,7 @@ function AL.CaptureOverview(moneyEvent)
     char.className, char.class = className or char.className, class or char.class
     char.raceName, char.race = raceName or char.raceName, race or char.race
     char.sex = call(UnitSex, "player") or char.sex
-    local level = call(UnitLevel, "player")
-    if level and level > 0 then char.level = level end
-    char.xp = call(UnitXP, "player") or char.xp
-    local xpMax = call(UnitXPMax, "player")
-    if xpMax and xpMax > 0 then
-        char.xpMax = xpMax
-        char.rested = call(GetXPExhaustion) or 0
-    elseif xpMax == 0 then
-        char.xpMax, char.rested = nil, nil
-    end
+    AL.CaptureProgress()
     local copper = call(GetMoney)
     if copper and (copper > 0 or moneyEvent or not char.money) then char.money = copper end
     local zone, subzone = call(GetRealZoneText), call(GetSubZoneText)
