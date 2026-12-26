@@ -7,6 +7,7 @@ Alt Registry is a World of Warcraft: Forever addon that tracks your own characte
 - **Roster** shows your alts, gold, free bag slots, rested XP, and profession skills.
 - **Character** shows notes, inventory and bank slots, recipes, gear, and talents. Search items and recipes across recorded alts.
 - **Activity** shows mail in transit, letters expiring soon, instance lockouts, and crafting cooldowns.
+- **Notes** gives all your characters one shared writing space with automatic saving, item links, and adjustable text.
 - **Tooltips** can show which alts hold an item or still need to learn a recipe.
 
 ## Screenshots
@@ -48,6 +49,14 @@ The account-wide **AltRegistryDB** SavedVariables file stores each character's r
 Inventory and character-bank snapshots preserve the container layout and empty slots. Bank tabs are recorded while the character bank is accessible. Account-bank items are shared by the game and sit outside the per-character ledger. Recipe tooltips use each character's recorded profession book and ignore skill requirements. A profession book that has never been scanned cannot confirm whether its owner has learned a recipe.
 
 Gear uses the current character's live player model. For an offline character it shows a client race-and-sex portrait and the last recorded gear and stats. Talents use client node positions, class-tree metadata and prerequisites, with a spec chooser when there are several readable configs.
+
+## Notes
+
+Type in **Notes** to update the same text for every character on your account, across realms. Deleting text removes it for everyone. The personal note under **Character → Overview** stays separate.
+
+- Right-click a recipe in **Character → Professions** or its search results and choose **Add to Notes**. The crafted item goes on a new line. If the output is unavailable, the recipe spell is linked instead. Open the crafter's profession window once to update older recipe records.
+- Shift-click an item in **Character → Items** to append it. To insert a link at the cursor, click inside **Notes** and Shift-click an item in your WoW bags.
+- Hover over a link for its tooltip. Use **Font** and **Size** to adjust the editor for all your characters.
 
 ## Activity
 

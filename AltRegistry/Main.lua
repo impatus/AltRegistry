@@ -182,6 +182,7 @@ function handlers.PLAYER_LOGIN()
     AL.IndexItems()
     AL.UpdateMinimap()
     AL.SetupTooltips()
+    AL.SetupNoteLinks()
 end
 
 local function all()

@@ -219,6 +219,7 @@ local function searchControls(kind, placeholder)
     return function(root, y)
         local state = UI[kind] or {}
         UI[kind] = state
+        UI.noteMessage = text(root, "", 13, 530, y, 450, 31, gold, "RIGHT")
         UI.Search(root, 16, y, 308, 31, state.query, placeholder, function(value)
             state.query = value
             if kind == "items" then UI.itemTarget = nil end
@@ -298,6 +299,7 @@ function views.Items(root, char)
     local results = AL.FindItems(query)
     for i, result in ipairs(results) do
         local tile = button(area, "", 0, (i - 1) * 41, 929, 38, function()
+            if UI.NoteItemClick(result.item) then return end
             UI.items.all = false
             UI.Select(result.char, "Items")
             UI.itemTarget = { location = result.location, bag = result.bag, slot = result.slot, jump = true }
@@ -330,6 +332,7 @@ local function renderRecipeDetail(root, char, recipe)
     if not recipe then hint(right, "Select a learned recipe.", 14, 14, 308); return end
     local badge = icon(right, 13, 13, 65, recipe.icon)
     spellHover(badge, recipe)
+    UI.RecipeMenu(badge, recipe)
     text(right, recipe.name, 19, 89, 10, 242, 68, gold)
     UI.Line(right, 13, 90, 319)
     text(right, "Reagents", 17, 13, 101, 318, 23, subheading)
@@ -377,6 +380,8 @@ local function renderRecipeSearch(root, query, selected)
         local badge = icon(tile, 4, 3, 32, recipe.icon)
         spellHover(badge, recipe)
         badge:SetScript("OnClick", function() tile:Click() end)
+        UI.RecipeMenu(tile, recipe)
+        UI.RecipeMenu(badge, recipe)
         text(tile, recipe.name, 14, 45, 0, 412, 38):SetWordWrap(false)
         text(tile, AL.DisplayName(char), 14, 467, 0, 254, 38, UI.ClassColor(char))
         text(tile, result.profession.name, 13, 726, 0, 185, 38, muted, "RIGHT")
@@ -474,6 +479,8 @@ function views.Professions(root, char)
         local emblem = icon(tile, 3, 3, 28, recipe.icon)
         spellHover(emblem, recipe)
         emblem:SetScript("OnClick", function() tile:Click() end)
+        UI.RecipeMenu(tile, recipe)
+        UI.RecipeMenu(emblem, recipe)
         text(tile, recipe.name, 13, 40, 0, 300, 34, difficulty[recipe.difficulty]):SetWordWrap(false)
         if UI.recipeJump and recipe == selectedRecipe then jump = math.max(0, y - 28) end
         y = y + 37

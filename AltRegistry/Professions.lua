@@ -40,10 +40,12 @@ function AL.CaptureProfessions()
     return true
 end
 
-local function readReagents(trade, id, prior)
+local function readCraft(trade, id, prior)
     local schematic = call(trade.GetRecipeSchematic, id, false)
+    local outputID = schematic and AL.Public(schematic.outputItemID)
+    if not outputID or outputID <= 0 then outputID = prior and prior.outputID end
     local slots = schematic and AL.Public(schematic.reagentSlotSchematics)
-    if not slots then return prior and prior.reagents end
+    if not slots then return prior and prior.reagents, outputID end
     local reagents = {}
     for _, slot in ipairs(slots) do
         local quantity = AL.Public(slot.quantityRequired)
@@ -56,7 +58,7 @@ local function readReagents(trade, id, prior)
             reagents[#reagents + 1] = { items = choices, count = quantity, optional = not AL.Public(slot.required) }
         end
     end
-    return reagents
+    return reagents, outputID
 end
 
 function AL.CaptureRecipes(allowEmpty)
@@ -83,10 +85,12 @@ function AL.CaptureRecipes(allowEmpty)
         if not AL.Public(info.isRecraft) then
             local categoryID = AL.Public(info.categoryID)
             local category = categoryID and call(trade.GetCategoryInfo, categoryID)
+            local reagents, outputID
+            if learned then reagents, outputID = readCraft(trade, id, prior and prior.entries[id]) end
             entries[id] = { id = id, name = name, learned = learned,
                 icon = AL.Public(info.icon), category = category and AL.Public(category.name),
                 difficulty = AL.Public(info.relativeDifficulty),
-                reagents = learned and readReagents(trade, id, prior and prior.entries[id]) or nil }
+                reagents = reagents, outputID = outputID }
         end
     end
     char.recipes[line] = { at = AL.Now(), entries = entries }

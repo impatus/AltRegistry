@@ -34,6 +34,10 @@ function UI.Clear(group)
         local kind, object = list[i][1], list[i][2]
         if object == UI.menuOwner then UI.CloseMenu() end
         if object == tooltipOwner then GameTooltip:Hide() end
+        if object.recipeMenu then
+            object:RegisterForClicks("LeftButtonUp")
+            object.recipeMenu = nil
+        end
         if kind == "ScrollFrame" then object:SetScript("OnVerticalScroll", nil) end
         object:Hide()
         object:ClearAllPoints()
@@ -217,6 +221,7 @@ function UI.ItemIcon(parent, x, y, size, item, emptyIcon)
     local button = UI.Icon(parent, x, y, size, item.icon or icon or fallbackIcon,
         item.count > 1 and item.count or nil, item.quality or quality)
     UI.ItemHover(button, item)
+    button:SetScript("OnClick", function() UI.NoteItemClick(item) end)
     return button
 end
 
@@ -409,7 +414,7 @@ function UI.Bar(parent, x, y, w, value, maximum, color)
     fillBar:SetShown(value > 0)
 end
 
-function UI.Menu(owner, options)
+function UI.Menu(owner, options, menuWidth)
     local sameOwner = UI.menuOwner == owner
     UI.CloseMenu()
     if sameOwner or #options == 0 then return end
@@ -437,7 +442,7 @@ function UI.Menu(owner, options)
     local old = UI.group
     UI.group = "menu"
     local rowHeight, count = 26, math.min(#options, 12)
-    local width, height = math.max(164, owner:GetWidth()), count * rowHeight + 12
+    local width, height = menuWidth or math.max(164, owner:GetWidth()), count * rowHeight + 12
     menu:SetSize(width, height)
     skin(menu, "root")
     menu:ClearAllPoints()
@@ -555,12 +560,14 @@ function UI.Render()
     UI.Clear("recipeDetail")
     UI.Clear("body")
     UI.Clear("chrome")
+    UI.noteMessage, UI.noteStamp = nil, nil
     UI.note = nil
     UI.group = "chrome"
     local root = UI.root
-    UI.Button(root, "Roster", 16, 59, 125, 31, function() UI.page = "Roster"; UI.Render() end, UI.page == "Roster")
-    UI.Button(root, "Character", 148, 59, 139, 31, function() UI.Select(UI.char or AL.me) end, UI.page == "Character")
-    UI.Button(root, "Activity", 294, 59, 125, 31, function() UI.page = "Activity"; UI.Render() end, UI.page == "Activity")
+    UI.Button(root, "Roster", 16, 59, 94, 31, function() UI.page = "Roster"; UI.Render() end, UI.page == "Roster")
+    UI.Button(root, "Character", 117, 59, 111, 31, function() UI.Select(UI.char or AL.me) end, UI.page == "Character")
+    UI.Button(root, "Activity", 235, 59, 95, 31, function() UI.page = "Activity"; UI.Render() end, UI.page == "Activity")
+    UI.Button(root, "Notes", 337, 59, 82, 31, function() UI.page = "Notes"; UI.Render() end, UI.page == "Notes")
     UI.Line(root, 14, 92, 972)
     local view = UI.ActiveView()
     local start = 104

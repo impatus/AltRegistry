@@ -27,6 +27,7 @@ end
 function AL.Init()
     AltRegistryDB = AltRegistryDB or {}
     local db = AltRegistryDB
+    db.notes = db.notes or ""
     db.realms = db.realms or {}
     db.settings = db.settings or {}
     for key, value in pairs(defaults) do

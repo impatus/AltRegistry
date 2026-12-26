@@ -35,6 +35,8 @@ function methods:SetFont(file, height, flags)
     if self.kind == "EditBox" then
         assert(type(flags) == "string", "EditBox:SetFont requires a flags string")
     end
+    self.font, self.fontSize = file, height
+    return true
 end
 function methods:GetWidth() return self.w end
 function methods:GetHeight() return self.h end
@@ -54,7 +56,17 @@ function methods:SetText(value)
     end
 end
 function methods:GetText() return self.text end
+function methods:SetMultiLine(value) self.multiline = value end
+function methods:SetHyperlinksEnabled(value) self.hyperlinks = value end
+function methods:SetCountInvisibleLetters(value) self.countInvisible = value end
+function methods:SetCursorPosition(position) self.cursor = position end
+function methods:Insert(value)
+    local pos = self.cursor
+    self:SetText(self.text:sub(1, pos) .. value .. self.text:sub(pos + 1))
+    self.cursor = pos + #value
+end
 function methods:SetScript(name, fn) self.scripts[name] = fn end
+function methods:GetScript(name) return self.scripts[name] end
 function methods:HookScript(name, fn)
     local previous = self.scripts[name]
     self.scripts[name] = function(...) if previous then previous(...) end; fn(...) end
@@ -84,8 +96,10 @@ function methods:Hide()
     if self.scripts.OnHide then self.scripts.OnHide(self) end
 end
 function methods:HasFocus() return self.focus end
+function methods:SetFocus() self.focus = true end
 function methods:ClearFocus() self.focus = false end
-function methods:Click() self.scripts.OnClick(self) end
+function methods:RegisterForClicks(...) self.clicks = { ... } end
+function methods:Click(mouse) self.scripts.OnClick(self, mouse or "LeftButton") end
 
 function CreateFrame(kind, _, parent)
     local frame = object(kind, parent)
@@ -966,3 +980,171 @@ do
     assert(session.me.level == 22 and not session.me.xpMax)
 end
 print("PASS: background leveling, stale logout data, XP and offline roster after switching characters.")
+
+do
+    local insertHook
+    ChatFrameUtil = { InsertLink = noop }
+    function hooksecurefunc(target, method, callback)
+        if target == ChatFrameUtil and method == "InsertLink" then insertHook = callback end
+    end
+    local potion = "|cnIQ2:|Hitem:118::::::::19|h[Healing Potion]|h|r"
+    local cloth = "|cff00ff00|Hitem:1|h[Linen Cloth]|h|r"
+    local getItem = C_Item.GetItemInfo
+    function C_Item.GetItemInfo(id)
+        if id == 118 then return "Healing Potion", potion, 2 end
+        return getItem(id)
+    end
+    local getSchematic = C_TradeSkillUI.GetRecipeSchematic
+    function C_TradeSkillUI.GetAllRecipeIDs() return { 700, 701 } end
+    function C_TradeSkillUI.GetRecipeInfo(id)
+        return { name = id == 700 and "Healing Potion" or "Enchant Boots", learned = true, icon = 111 }
+    end
+    function C_TradeSkillUI.GetRecipeSchematic(id)
+        local data = getSchematic(id)
+        if id == 700 then data.outputItemID = 118 end
+        return data
+    end
+    name, realm = "Alpha", "First Realm"
+    AltRegistryDB = { settings = { minimap = false } }
+    local session = boot()
+    local char = session.me
+    char.note = "Private overview note"
+    assert(AltRegistryDB.notes == "" and insertHook)
+    fire("TRADE_SKILL_SHOW"); runTimers(); fire("TRADE_SKILL_CLOSE")
+    local recipe = char.recipes[171].entries[700]
+    assert(recipe.outputID == 118)
+    local window = session.UI
+    SlashCmdList.ALTREGISTRY("")
+    local function openNotes()
+        assert(findText(window.root, "Notes")).parent:Click()
+        assert(window.page == "Notes" and window.notesEditor.multiline and window.notesEditor.hyperlinks)
+        return window.notesEditor
+    end
+    local edit = openNotes()
+    edit:SetFocus()
+    edit:Insert("For my alt\nMake 2 today")
+    assert(AltRegistryDB.notes == "For my alt\nMake 2 today" and findText(window.body, "Saved"))
+    edit:SetCursorPosition(#"For my alt\nMake 2 ")
+    down.shift = true
+    insertHook("|Hitem:1|h[Linen Cloth]|h")
+    local draft = "For my alt\nMake 2 " .. cloth .. "today"
+    assert(AltRegistryDB.notes == draft and edit:GetText() == draft)
+    edit.scripts.OnHyperlinkEnter(edit, "item:1")
+    assert(GameTooltip:IsShown() and GameTooltip:GetOwner() == edit and GameTooltip.id == 1)
+    edit.scripts.OnHyperlinkLeave(edit)
+    assert(not GameTooltip:IsShown())
+    edit:ClearFocus()
+    insertHook(potion)
+    assert(AltRegistryDB.notes == draft)
+    down.shift = false
+    assert(findText(window.root, "Friz Quadrata  v")).parent:Click()
+    assert(findText(window.dropdown, "Arial Narrow")).parent:Click()
+    assert(findText(window.root, "14  v")).parent:Click()
+    assert(findText(window.dropdown, "18")).parent:Click()
+    assert(edit.font:find("ARIALN", 1, true) and edit.fontSize == 18 and edit:GetText() == draft)
+    local scroll = edit.parent.parent
+    edit:SetFocus()
+    edit:SetHeight(950)
+    edit.scripts.OnSizeChanged(edit)
+    edit.scripts.OnCursorChanged(edit, 0, -920, 1, 18)
+    assert(scroll:GetVerticalScroll() > 0)
+    edit.scripts.OnCursorChanged(edit, 0, 0, 1, 18)
+    assert(scroll:GetVerticalScroll() == 0)
+    window.Select(char, "Professions")
+    assert(not window.notesEditor and not edit:HasFocus())
+    local function addRecipe(label)
+        local row = assert(findText(window.body, label)).parent
+        assert(row.clicks[2] == "RightButtonUp")
+        row:Click("RightButton")
+        assert(findText(window.dropdown, "Add to Notes")).parent:Click()
+        assert(window.tab == "Professions" and not window.dropdown:IsShown())
+        assert(findText(window.root, "Added to Notes"))
+    end
+    addRecipe("Healing Potion")
+    assert(AltRegistryDB.notes == draft .. "\n" .. potion)
+    window.professions.query, window.professions.all = "healing", true
+    recipe.outputID = nil -- pre-1.4 book
+    window.Render()
+    addRecipe("Healing Potion")
+    assert(recipe.outputID == 118)
+    local saved = draft .. "\n" .. potion .. "\n" .. potion
+    assert(AltRegistryDB.notes == saved)
+    -- An uncached profession output may have a valid ID and color but empty brackets.
+    local emptyLink = "|cnIQ1:|Hitem:8949::::::::19:1488:::::::::|h[]|h|r"
+    local elixirLink = emptyLink:gsub("%[%]", "[Elixir of Agility]")
+    char.recipes[171].entries[11449] = { id = 11449, name = "Elixir of Agility", learned = true }
+    function C_TradeSkillUI.GetRecipeItemLink(id) if id == 11449 then return emptyLink end end
+    local cachedInfo = C_Item.GetItemInfo
+    function C_Item.GetItemInfo(id)
+        if id == 8949 then return "", emptyLink, 1 end
+        return cachedInfo(id)
+    end
+    window.professions.query = "agility"
+    window.Render()
+    addRecipe("Elixir of Agility")
+    assert(AltRegistryDB.notes == saved .. "\n" .. elixirLink, "Empty recipe link label")
+    addRecipe("Elixir of Agility")
+    assert(AltRegistryDB.notes == saved .. "\n" .. elixirLink .. "\n" .. elixirLink)
+    edit = openNotes()
+    saved = saved .. "\n" .. elixirLink .. "\n" .. elixirLink
+    assert(edit:GetText() == saved)
+    edit.scripts.OnHyperlinkEnter(edit, "item:8949::::::::19:1488:::::::::")
+    assert(GameTooltip.id == 8949)
+    window.Select(char, "Professions")
+    window.professions.query = "enchant"
+    window.Render()
+    addRecipe("Enchant Boots")
+    saved = saved .. "\n|cffffd080|Hspell:701|h[Enchant Boots]|h|r"
+    assert(AltRegistryDB.notes == saved)
+    window.Select(char, "Items")
+    down.shift = true
+    insertHook(potion)
+    assert(AltRegistryDB.notes == saved)
+    local bagButton
+    for _, entry in ipairs(window.groups.body) do
+        local button = entry[2]
+        if button.altRegistryItem and button.altRegistryItem.id == 1 then bagButton = button end
+    end
+    assert(bagButton):Click()
+    down.shift = false
+    saved = saved .. "\n" .. cloth
+    assert(AltRegistryDB.notes == saved)
+    runTimers()
+    fire("PLAYER_LOGOUT")
+    AltRegistryDB = assert(loadstring("return " .. dump(AltRegistryDB)))()
+    name, realm = "Beta", "Other Realm"
+    session = boot()
+    window = session.UI
+    SlashCmdList.ALTREGISTRY("")
+    edit = openNotes()
+    assert(edit:GetText() == saved and edit.fontSize == 18 and edit.font:find("ARIALN", 1, true))
+    assert(session.me.note == "" and session.db.realms["First Realm"].Alpha.note == "Private overview note")
+    -- A delayed item lookup must never restore a link deleted on another alt.
+    local loaded, loadedLink = nil, potion
+    Item = { CreateFromItemID = function()
+        return { ContinueOnItemLoad = function(_, fn) loaded = fn end, GetItemLink = function() return loadedLink end }
+    end }
+    C_Item.GetItemInfo = noop
+    window.Select(session.db.realms["First Realm"].Alpha, "Professions")
+    window.professions.query = "healing"
+    window.Render()
+    addRecipe("Healing Potion")
+    assert(AltRegistryDB.notes == saved .. "\n|Hitem:118|h[Healing Potion]|h")
+    loaded()
+    assert(AltRegistryDB.notes == saved .. "\n" .. potion)
+    loadedLink = potion:gsub("%[Healing Potion%]", "[]")
+    addRecipe("Healing Potion")
+    loaded()
+    assert(AltRegistryDB.notes == saved .. "\n" .. potion .. "\n" .. potion, "Keep the name on delayed loads")
+    addRecipe("Healing Potion")
+    edit = openNotes()
+    edit:SetText("")
+    loaded()
+    assert(AltRegistryDB.notes == "")
+    fire("PLAYER_LOGOUT")
+    AltRegistryDB = assert(loadstring("return " .. dump(AltRegistryDB)))()
+    name, realm = "Alpha", "First Realm"
+    session = boot()
+    assert(session.me.note == "Private overview note" and session.db.notes == "")
+end
+print("PASS: shared Notes, fonts, scrolling, links, recipe menus, autosave and deletion across realms.")
